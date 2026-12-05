@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Мини-форум</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <h1 id="logo-btn" class="logo">Мини-форум</h1>
+      <div id="user-panel" class="user-panel"></div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="alert-box" class="alert hidden"></div>
+
+    <!-- Блок входа / регистрации (виден только гостям) -->
+    <section id="auth-section" class="card auth-grid">
+      <div>
+        <h2>Вход</h2>
+        <form id="login-form" class="stack-form">
+          <input type="text" id="login-username" placeholder="Логин" required>
+          <input type="password" id="login-password" placeholder="Пароль" required>
+          <button type="submit" class="btn btn-primary">Войти</button>
+        </form>
+      </div>
+      <div>
+        <h2>Регистрация</h2>
+        <form id="register-form" class="stack-form">
+          <input type="text" id="reg-username" placeholder="Новый логин (от 3 симв.)" minlength="3" required>
+          <input type="password" id="reg-password" placeholder="Пароль (от 4 симв.)" minlength="4" required>
+          <button type="submit" class="btn btn-success">Зарегистрироваться</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Представление 1: Список тем -->
+    <section id="topics-view">
+      <div id="new-topic-card" class="card hidden">
+        <h2>Создать новую тему</h2>
+        <form id="create-topic-form" class="stack-form">
+          <input type="text" id="topic-title" placeholder="Название темы" minlength="3" required>
+          <textarea id="topic-content" rows="3" placeholder="Текст первого сообщения..." required></textarea>
+          <button type="submit" class="btn btn-primary">Опубликовать тему</button>
+        </form>
+      </div>
+
+      <div class="section-header">
+        <h2>Темы обсуждения</h2>
+        <span class="hint">Сортировка по последней активности</span>
+      </div>
+      <div id="topics-list" class="topics-list"></div>
+    </section>
+
+    <!-- Представление 2: Внутри выбранной темы -->
+    <section id="topic-detail-view" class="hidden">
+      <button id="back-to-topics-btn" class="btn btn-secondary mb-1">&larr; Назад к списку тем</button>
+
+      <div class="card">
+        <h2 id="detail-topic-title"></h2>
+        <p id="detail-topic-meta" class="meta"></p>
+      </div>
+
+      <div id="posts-list" class="posts-list"></div>
+
+      <!-- Пагинация -->
+      <div id="pagination-bar" class="pagination-bar"></div>
+
+      <!-- Форма ответа (только для авторизованных) -->
+      <div id="reply-card" class="card hidden">
+        <h3>Ответить в тему</h3>
+        <form id="reply-form" class="stack-form">
+          <textarea id="reply-content" rows="3" placeholder="Ваш ответ..." required></textarea>
+          <button type="submit" class="btn btn-primary">Отправить сообщение</button>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
