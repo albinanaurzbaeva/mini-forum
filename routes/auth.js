@@ -1,26 +1,9 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const fs = require('fs');
-const path = require('path');
 const pool = require('../db');
 
 const router = express.Router();
-
-const secretDir = path.join(__dirname, '..', 'secret');
-const secretFile = path.join(secretDir, 'user_passwords.json');
-
-function readSecrets() {
-  if (!fs.existsSync(secretFile)) return [];
-  return JSON.parse(fs.readFileSync(secretFile, 'utf-8'));
-}
-
-function writeSecrets(data) {
-  if (!fs.existsSync(secretDir)) {
-    fs.mkdirSync(secretDir, { recursive: true });
-  }
-  fs.writeFileSync(secretFile, JSON.stringify(data, null, 2), 'utf-8');
-}
 
 // POST /api/auth/register
 router.post('/register', async (req, res) => {
@@ -34,34 +17,24 @@ router.post('/register', async (req, res) => {
   }
 
   const cleanUsername = username.trim();
+  const client = await pool.connect();
 
   try {
-    const existing = await pool.query('SELECT id FROM users WHERE username = $1', [cleanUsername]);
-    if (existing.rows.length > 0) {
-      return res.status(409).json({ error: 'Пользователь с таким логином уже существует' });
-    }
+    const passwordHash = await bcrypt.hash(password, 10);
 
-    const countRes = await pool.query('SELECT COUNT(*)::int AS cnt FROM users');
+    await client.query('BEGIN');
+    const countRes = await client.query('SELECT COUNT(*)::int AS cnt FROM users');
     const isAdmin = countRes.rows[0].cnt === 0;
 
-    // 1. Сохраняем профиль пользователя в PostgreSQL (таблица users)
-    const userRes = await pool.query(
-      'INSERT INTO users (username, is_admin) VALUES ($1, $2) RETURNING id, username, is_admin, created_at',
-      [cleanUsername, isAdmin]
+    const userRes = await client.query(
+      `INSERT INTO users (username, password_hash, is_admin)
+       VALUES ($1, $2, $3)
+       RETURNING id, username, is_admin, created_at`,
+      [cleanUsername, passwordHash, isAdmin]
     );
+    await client.query('COMMIT');
+
     const user = userRes.rows[0];
-
-    // 2. Сохраняем хеш пароля только в локальный файл secret/user_passwords.json
-    const passwordHash = await bcrypt.hash(password, 10);
-    const secrets = readSecrets();
-    secrets.push({
-      user_id: user.id,
-      username: user.username,
-      password_hash: passwordHash,
-      created_at: user.created_at,
-    });
-    writeSecrets(secrets);
-
     const token = jwt.sign(
       { id: user.id, username: user.username, is_admin: user.is_admin },
       process.env.JWT_SECRET,
@@ -73,8 +46,14 @@ router.post('/register', async (req, res) => {
       user: { id: user.id, username: user.username, is_admin: user.is_admin },
     });
   } catch (err) {
+    await client.query('ROLLBACK');
+    if (err.code === '23505') {
+      return res.status(409).json({ error: 'Пользователь с таким логином уже существует' });
+    }
     console.error(err);
     res.status(500).json({ error: 'Ошибка сервера при регистрации' });
+  } finally {
+    client.release();
   }
 });
 
@@ -88,7 +67,7 @@ router.post('/login', async (req, res) => {
 
   try {
     const result = await pool.query(
-      'SELECT id, username, is_admin FROM users WHERE username = $1',
+      'SELECT id, username, password_hash, is_admin FROM users WHERE username = $1',
       [username.trim()]
     );
 
@@ -97,14 +76,7 @@ router.post('/login', async (req, res) => {
     }
 
     const user = result.rows[0];
-    const secrets = readSecrets();
-    const userSecret = secrets.find((item) => item.user_id === user.id);
-
-    if (!userSecret) {
-      return res.status(401).json({ error: 'Неверный логин или пароль' });
-    }
-
-    const isMatch = await bcrypt.compare(password, userSecret.password_hash);
+    const isMatch = await bcrypt.compare(password, user.password_hash);
     if (!isMatch) {
       return res.status(401).json({ error: 'Неверный логин или пароль' });
     }
